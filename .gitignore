@@ -1,0 +1,3 @@
+*.db
+*.ab
+node_modules/
