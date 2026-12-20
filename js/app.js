@@ -10,6 +10,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
 const dateStr = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
+const MODES = { x01: 'X01', cricket: 'Cricket', atc: 'Around the Clock', highscore: 'Highscore', shanghai: 'Shanghai', scoring: 'Scoring-Training' };
 let players = [];
 let setup = load('setup', { selected: [], start: 501, inMode: 'single', outMode: 'double', legs: 3, sets: 1 });
 let game = null;
@@ -37,7 +38,7 @@ addEventListener('hashchange', route);
 // ---------------- Start / Spiel einrichten ----------------
 async function renderHome() {
   await refreshPlayers();
-  const running = (await db.getAll('games')).filter(g => !g.finished && g.turns.length).sort((a, b) => b.created - a.created)[0];
+  const running = (await db.getAll('games')).filter(g => g.mode === 'x01' && !g.finished && g.turns.length).sort((a, b) => b.created - a.created)[0];
   setup.selected = setup.selected.filter(id => players.some(p => p.id === id));
   const seg = (key, opts) => `<div class="seg" data-key="${key}">${opts.map(([v, l]) => `<button type="button" data-val="${v}" class="${String(setup[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   view.innerHTML = `
@@ -102,7 +103,7 @@ function addPlayerDialog(existing) {
 // ---------------- Spiel ----------------
 async function renderGame() {
   if (!game) {
-    game = (await db.getAll('games')).filter(g => !g.finished).sort((a, b) => b.created - a.created)[0];
+    game = (await db.getAll('games')).filter(g => g.mode === 'x01' && !g.finished).sort((a, b) => b.created - a.created)[0];
     if (!game) { location.hash = '#home'; return; }
   }
   drawGame();
@@ -199,9 +200,14 @@ async function renderHistory() {
   const games = (await db.getAll('games')).filter(g => g.finished).sort((a, b) => b.created - a.created);
   view.innerHTML = `<h1>Verlauf</h1><p class="muted">${games.length} Spiele</p>
     <div class="card list">${games.slice(0, 300).map(g => {
-      const st = replay(g);
-      return `<div class="item"><div><b>${esc(g.players.map((p, i) => `${p.name} ${g.settings.sets > 1 ? st.setsWon[i] : st.totalLegsWon[i]}`).join(' : '))}</b>
-        <div class="muted">${dateStr(g.created)} · ${g.settings.start}${g.source === 'prodarts' ? ' · Pro Darts' : ''}</div></div>
+      let title, mode;
+      if (g.mode === 'x01') {
+        const st = replay(g);
+        title = g.players.map((p, i) => `${p.name} ${g.settings.sets > 1 ? st.setsWon[i] : st.totalLegsWon[i]}`).join(' : ');
+        mode = g.settings.start;
+      } else { title = g.players.map(p => p.name).join(' · '); mode = MODES[g.mode] || g.mode; }
+      return `<div class="item"><div><b>${esc(title)}</b>
+        <div class="muted">${dateStr(g.created)} · ${esc(mode)}${g.source === 'prodarts' ? ' · Pro Darts' : ''}</div></div>
         <button class="danger" data-del="${esc(g.id)}" aria-label="Löschen">✕</button></div>`;
     }).join('') || '<p class="muted">Noch keine Spiele.</p>'}</div>`;
   view.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -260,8 +266,36 @@ function drawChart(svg, pts) {
 async function renderPlayers() {
   await refreshPlayers();
   view.innerHTML = `<h1>Spieler</h1><div class="card list">${players.map(p => `<div class="item"><b>${esc(p.name)}</b><div class="row"><button data-ren="${esc(p.id)}">Umbenennen</button></div></div>`).join('') || '<p class="muted">Noch keine Spieler.</p>'}</div>
-    <button class="primary" id="addp">+ Spieler hinzufügen</button>`;
+    <button class="primary" id="addp">+ Spieler hinzufügen</button>
+    <h2>Daten</h2>
+    <div class="card">
+      <p class="muted" style="margin-top:0">Importiere eine Datei aus Pro Darts oder eine Sicherung dieser App. Doppelte Spiele werden erkannt und nicht zweimal angelegt.</p>
+      <label class="f" for="imp">Datei importieren (.json)</label>
+      <input type="file" id="imp" accept=".json,application/json">
+      <div class="grid2" style="margin-top:12px"><button id="exp">Sicherung speichern</button><span class="muted" id="impinfo" style="align-self:center"></span></div>
+    </div>`;
   $('#addp').onclick = async () => { await addPlayerDialog(); renderPlayers(); };
+  $('#imp').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (data.format !== 'darts-app-import' || !Array.isArray(data.games) || !Array.isArray(data.players)) throw new Error('Unbekanntes Dateiformat');
+      const known = new Set((await db.getAll('games')).map(g => g.id));
+      const fresh = data.games.filter(g => g && g.id && !known.has(g.id) && Array.isArray(g.turns) && Array.isArray(g.players));
+      const oldPlayers = new Set((await db.getAll('players')).map(p => p.id));
+      await db.putMany('players', data.players.filter(p => p && p.id && p.name && !oldPlayers.has(p.id)).map(p => ({ id: String(p.id), name: String(p.name).slice(0, 40), created: p.created || Date.now(), source: p.source })));
+      await db.putMany('games', fresh);
+      toast(`${fresh.length} Spiele importiert`);
+      renderPlayers();
+    } catch (err) { toast('Import fehlgeschlagen: ' + err.message); }
+  };
+  $('#exp').onclick = async () => {
+    const data = { format: 'darts-app-import', version: 1, exported: Date.now(), players: await db.getAll('players'), games: await db.getAll('games') };
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `darts-sicherung-${new Date().toLocaleDateString('sv')}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  const cnt = (await db.getAll('games')).length; $('#impinfo').textContent = `${cnt} Spiele gespeichert`;
   view.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => { await addPlayerDialog(players.find(p => p.id === b.dataset.ren)); renderPlayers(); });
 }
 
