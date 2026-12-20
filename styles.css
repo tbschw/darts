@@ -48,6 +48,8 @@ label.f{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
 .pl .nm span:last-child{color:var(--dim);font-weight:600;font-size:14px}
 .pl .rest{font-size:52px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .pl .sub{font-size:13px;color:var(--dim);display:flex;justify-content:space-between;gap:6px}
+.pl .last{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .last small{font-size:12px;opacity:.75}
 .pl .co{font-size:13px;color:var(--accent);min-height:18px;font-weight:600}
 .turn{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:6px;align-items:stretch}
 .turn .d{background:var(--panel);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;min-height:48px}
@@ -61,8 +63,9 @@ label.f{display:block;font-size:14px;color:var(--dim);margin:12px 0 6px}
 .mods button.on[data-m="1"]{background:var(--cream);color:#111}
 .nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .nums button{font-size:22px;font-weight:700;min-height:52px;font-variant-numeric:tabular-nums}
-.extra{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.extra button{font-weight:700}
+.extra{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.extra button{font-weight:700;font-size:15px;padding:0 4px}
+.extra .mic{font-size:22px}
 .mic{background:#2a2140}
 .mic.live{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{filter:brightness(1.35)}}

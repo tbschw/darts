@@ -62,6 +62,7 @@ test('Sprache: deutsche Ansagen', () => {
   assert.deepEqual(p('single bull 25'), ['25', '25']);
   assert.deepEqual(p('fünf eins zurück'), ['5', '1', 'undo']);
   assert.deepEqual(p('Tripel neunzehn Doppelt acht'), ['T19', 'D8']);
+  assert.deepEqual(p('sechsundzwanzig'), ['1', '5', '20']);
 });
 
 test('Statistik', () => {

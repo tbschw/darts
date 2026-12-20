@@ -2,7 +2,7 @@
 const NUM = {
   null: 0, eins: 1, ein: 1, eine: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8,
   neun: 9, zehn: 10, elf: 11, zwölf: 12, dreizehn: 13, vierzehn: 14, fünfzehn: 15, sechzehn: 16,
-  siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, fünfundzwanzig: 25,
+  siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, fünfundzwanzig: 25, sechsundzwanzig: 26,
 };
 const TRIPLE = ['triple', 'tripel', 'dreifach', 'trippel', 'treble', 't'];
 const DOUBLE = ['doppel', 'double', 'doppelt', 'dabbel', 'dobel', 'd'];
@@ -38,6 +38,7 @@ export function parseSpeech(text) {
     if (MISS.includes(tok) && !(tok === 'null' && mult)) { out.push({ type: 'dart', m: 1, f: 0 }); mult = null; continue; }
     const n = num(tok);
     if (n !== null) {
+      if (n === 26 && !mult) { [1, 5, 20].forEach(f => out.push({ type: 'dart', m: 1, f })); mult = null; continue; }
       if (n === 25) out.push({ type: 'dart', m: 1, f: 25 });
       else if (n === 50) out.push({ type: 'dart', m: 2, f: 25 });
       else if (n >= 1 && n <= 20) out.push({ type: 'dart', m: mult || 1, f: n });

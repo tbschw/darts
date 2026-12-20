@@ -119,6 +119,7 @@ function drawGame() {
   const curRest = st.openTurn ? st.liveRemaining : st.remaining[cur];
   // Live-Average im Spiel
   const avg = game.players.map((_, i) => { let p = 0, d = 0; for (const t of game.turns) if (t.p === i && t.darts.length) { p += t.bust ? 0 : t.points; d += t.darts.length; } return d ? p / d * 3 : 0; });
+  const lastTurn = game.players.map((_, i) => { for (let k = game.turns.length - 1; k >= 0; k--) { const t = game.turns[k]; if (t.p === i && t !== st.openTurn) return t; } return null; });
   const legDarts = game.players.map((_, i) => game.turns.filter(t => t.p === i && t.set === st.set && t.leg === st.leg).reduce((a, t) => a + t.darts.length, 0));
   const turnSum = st.openTurn ? scoreTurn(st.openTurn.before, true, openDarts, 'single', S.outMode).points : 0;
   const info = `${S.start} · ${S.outMode === 'double' ? 'Double' : S.outMode === 'master' ? 'Master' : 'Single'}-Out · ${S.sets > 1 ? `Set ${st.set + 1} · ` : ''}Leg ${st.legInSet + 1}`;
@@ -132,6 +133,7 @@ function drawGame() {
         <div class="nm"><span>${esc(p.name)}</span><span>${S.sets > 1 ? `S ${st.setsWon[i]} · ` : ''}L ${st.legsWon[i]}</span></div>
         <div class="rest">${rest}</div>
         <div class="co">${co ? co.map(dartLabel).join(' ') : ''}</div>
+        <div class="last">${lastTurn[i] ? `Zuletzt: ${lastTurn[i].bust ? 'Bust' : lastTurn[i].points}${lastTurn[i].checkout ? ' ✓' : ''} <small>(${lastTurn[i].darts.map(dartLabel).join(' ')})</small>` : '&nbsp;'}</div>
         <div class="sub"><span>Ø ${fmt(avg[i])}</span><span>${legDarts[i]} ${legDarts[i] === 1 ? 'Dart' : 'Darts'}</span></div></div>`;
     }).join('')}</div>
     <div class="turn">${[0, 1, 2].map(k => `<div class="d ${openDarts[k] ? '' : 'empty'}">${openDarts[k] ? dartLabel(openDarts[k]) : '·'}</div>`).join('')}<div class="sum">${turnSum}</div></div>
@@ -139,7 +141,7 @@ function drawGame() {
     <div class="pad">
       <div class="mods">${[[1, 'Single'], [2, 'Double'], [3, 'Triple']].map(([m, l]) => `<button data-m="${m}" class="${mult === m ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="nums">${Array.from({ length: 20 }, (_, i) => `<button data-f="${i + 1}">${i + 1}</button>`).join('')}</div>
-      <div class="extra"><button data-f="25">25</button><button data-bull="1">Bull</button><button data-f="0">Daneben</button><button class="mic ${voice.active ? 'live' : ''}" id="mic" aria-label="Spracheingabe">🎤 ${voice.active ? 'Stopp' : 'Sprache'}</button></div>
+      <div class="extra"><button data-f="25">25</button><button data-26="1" aria-label="26: 1, 5 und 20">26</button><button data-bull="1">Bull</button><button data-f="0">Daneben</button><button class="mic ${voice.active ? 'live' : ''}" id="mic" aria-label="Spracheingabe">${voice.active ? '⏹' : '🎤'}</button></div>
     </div></div>`;
   $('#quit').onclick = () => { location.hash = '#home'; };
   $('#undo').onclick = () => doUndo();
@@ -147,7 +149,8 @@ function drawGame() {
   view.querySelector('.nums').onclick = e => { const b = e.target.closest('button'); if (b) throwDart({ m: mult, f: +b.dataset.f }); };
   view.querySelector('.extra').onclick = e => {
     const b = e.target.closest('button'); if (!b || b.id === 'mic') return;
-    if (b.dataset.bull) throwDart({ m: 2, f: 25 });
+    if (b.dataset['26']) throw26();
+    else if (b.dataset.bull) throwDart({ m: 2, f: 25 });
     else { const f = +b.dataset.f; throwDart({ m: f === 25 ? 1 : f === 0 ? 1 : mult, f }); }
   };
   $('#mic').onclick = toggleVoice;
@@ -161,6 +164,18 @@ async function throwDart(d) {
   mult = 1;
   await db.put('games', game);
   if (navigator.vibrate) navigator.vibrate(15);
+  drawGame();
+}
+// Der Klassiker: 1, 5 und 20 in einer Aufnahme
+async function throw26() {
+  const st = replay(game);
+  if (st.openTurn) return toast('„26“ geht nur am Anfang einer Aufnahme');
+  for (const f of [1, 5, 20]) {
+    if (!addDart(game, { m: 1, f })) break;
+    if (!replay(game).openTurn && f !== 20) break; // Aufnahme durch Bust/Checkout beendet
+  }
+  mult = 1;
+  await db.put('games', game);
   drawGame();
 }
 async function doUndo() { if (undo(game)) { await db.put('games', game); drawGame(); } }
@@ -192,7 +207,7 @@ voice.onActions = (actions, text) => {
     const h2 = $('#heard'); if (h2) h2.textContent = '„' + text + '“' + (actions.length ? '' : ' – nicht erkannt');
   })();
 };
-voice.onState = () => { const b = $('#mic'); if (b) { b.classList.toggle('live', voice.active); b.textContent = '🎤 ' + (voice.active ? 'Stopp' : 'Sprache'); } };
+voice.onState = () => { const b = $('#mic'); if (b) { b.classList.toggle('live', voice.active); b.textContent = voice.active ? '⏹' : '🎤'; } };
 voice.onError = msg => toast(msg);
 function toggleVoice() { voice.active ? voice.stop() : voice.start(); }
 
