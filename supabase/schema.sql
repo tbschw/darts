@@ -29,3 +29,7 @@ drop policy if exists "auth all" on public.players;
 create policy "auth all" on public.players for all to authenticated using (true) with check (true);
 drop policy if exists "auth all" on public.games;
 create policy "auth all" on public.games for all to authenticated using (true) with check (true);
+
+-- Rechte für angemeldete Nutzer (neuere Supabase-Projekte vergeben sie nicht automatisch)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.players, public.games to authenticated;
