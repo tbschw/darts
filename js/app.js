@@ -2,6 +2,7 @@ import * as db from './db.js';
 import { newX01, replay, addDart, undo, checkout, dartLabel, scoreTurn } from './x01.js';
 import { x01Stats } from './stats.js';
 import { Voice } from './voice.js';
+import { sync, initSync, signIn, signOut, syncNow } from './sync.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view');
@@ -267,6 +268,8 @@ async function renderPlayers() {
   await refreshPlayers();
   view.innerHTML = `<h1>Spieler</h1><div class="card list">${players.map(p => `<div class="item"><b>${esc(p.name)}</b><div class="row"><button data-ren="${esc(p.id)}">Umbenennen</button></div></div>`).join('') || '<p class="muted">Noch keine Spieler.</p>'}</div>
     <button class="primary" id="addp">+ Spieler hinzufügen</button>
+    <h2>Konto &amp; Sync</h2>
+    <div class="card" id="acct"></div>
     <h2>Daten</h2>
     <div class="card">
       <p class="muted" style="margin-top:0">Importiere eine Datei aus Pro Darts oder eine Sicherung dieser App. Doppelte Spiele werden erkannt und nicht zweimal angelegt.</p>
@@ -296,10 +299,39 @@ async function renderPlayers() {
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   const cnt = (await db.getAll('games')).length; $('#impinfo').textContent = `${cnt} Spiele gespeichert`;
+  renderAccount();
   view.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => { await addPlayerDialog(players.find(p => p.id === b.dataset.ren)); renderPlayers(); });
 }
 
+// ---------------- Konto ----------------
+function renderAccount() {
+  const el = $('#acct'); if (!el) return;
+  if (!sync.enabled) { el.innerHTML = '<p class="muted" style="margin:0">Cloud-Sync ist noch nicht eingerichtet. Daten bleiben auf diesem Gerät.</p>'; return; }
+  if (!sync.user) {
+    el.innerHTML = `<form id="login"><p class="muted" style="margin-top:0">Melde dich an, damit Spiele und Spieler auf allen Geräten gleich sind.</p>
+      <label class="f" for="em">E-Mail</label><input id="em" type="email" autocomplete="username" required>
+      <label class="f" for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" required>
+      <button class="primary" style="margin-top:12px">Anmelden</button></form>`;
+    $('#login').onsubmit = async e => {
+      e.preventDefault();
+      const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Melde an …';
+      try { await signIn($('#em').value.trim(), $('#pw').value); toast('Angemeldet'); }
+      catch (err) { toast(err.message); b.disabled = false; b.textContent = 'Anmelden'; }
+    };
+    return;
+  }
+  const pending = Object.values(db.getDirty()).reduce((a, o) => a + Object.keys(o).length, 0);
+  const status = sync.busy ? 'Synchronisiere …' : sync.error ? 'Fehler: ' + sync.error : sync.lastOk ? 'Zuletzt synchronisiert ' + new Date(sync.lastOk).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+  el.innerHTML = `<div><b>${esc(sync.user.email)}</b></div><div class="muted">${esc(status)}${pending ? ` · ${pending} Änderungen offen` : ''}</div>
+    <div class="grid2" style="margin-top:12px"><button id="snow">Jetzt synchronisieren</button><button id="sout">Abmelden</button></div>`;
+  $('#snow').onclick = () => syncNow();
+  $('#sout').onclick = async () => { await signOut(); };
+}
+sync.onChange = renderAccount;
+sync.onRemote = () => { const name = (location.hash || '#home').slice(1); if (name !== 'game') route(); };
+
 // ---------------- Start ----------------
+initSync();
 db.persist();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 route();
